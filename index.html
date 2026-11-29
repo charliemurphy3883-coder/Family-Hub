@@ -236,6 +236,12 @@ button{font-family:inherit;cursor:pointer;border:0;background:none;color:inherit
 .actions .sp{flex:1}
 .detail p{margin:6px 0;font-size:17px}
 .detail .lbl{color:var(--muted);font-weight:700;width:70px;display:inline-block}
+.attrow{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0}
+.attth{position:relative;width:84px;height:84px;border-radius:10px;overflow:hidden;background:#eeeae2;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:24px;padding:0}
+.attth img{width:100%;height:100%;object-fit:cover;display:block}
+.attx{position:absolute;top:3px;right:3px;width:26px;height:26px;border-radius:50%;background:rgba(0,0,0,.65);color:#fff;font-size:13px;border:0;line-height:26px;padding:0}
+.attview img{max-width:100%;max-height:72vh;display:block;margin:0 auto;border-radius:10px}
+.detail a.btn{display:inline-block;text-decoration:none;color:inherit;margin-top:6px}
 /* pin */
 .pin{text-align:center}
 .dots{display:flex;justify-content:center;margin:6px 0 16px}
@@ -1745,7 +1751,7 @@ function guessWho(title){
 }
 function gConv(o){
   var x=o.ext||{}, who=x.fhWho!=null&&x.fhWho!==''?String(x.fhWho).split(',').filter(Boolean):(x.fhWho===''?[]:guessWho(o.title));
-  return {id:'g:'+o.id, gid:o.id, rid:o.rid||'', src:'g', title:o.title, notes:[o.loc,o.notes].filter(Boolean).join('\n'), rawNotes:o.notes||'',
+  return {id:'g:'+o.id, gid:o.id, rid:o.rid||'', src:'g', title:o.title, notes:o.notes||'', rawNotes:o.notes||'', loc:o.loc||'', att:(x.fhAtt?String(x.fhAtt).split(',').filter(Boolean):[]),
     date:o.date, endDate:o.endDate||'', allDay:!!o.allDay, start:o.start||'', end:o.end||'',
     repeat:o.rid?'none':(o.repeat||'none'), until:o.until||'', who:who, bday:x.fhBday==='1', byear:x.fhByear||'', skip:[]};
 }
@@ -1812,7 +1818,23 @@ function askJoin(d){
     '<p class="hint">The one you don’t pick is replaced. Your calendar isn’t affected.</p>'+
     '<div class="actions"><button class="btn" data-act="gjoin" data-w="local">Keep this device’s</button><span class="sp"></span><button class="btn pri" data-act="gjoin" data-w="remote">Use the shared ones</button></div>');
 }
-function evPayload(e){ return {title:e.title,date:e.date,allDay:!!e.allDay,start:e.start||'',end:e.end||'',endDate:e.endDate||'',repeat:e.repeat||'none',until:e.until||'',who:e.who||[],notes:e.src==='g'?e.rawNotes:(e.notes||''),bday:!!e.bday,byear:e.byear||''}; }
+function evPayload(e){ return {title:e.title,date:e.date,allDay:!!e.allDay,start:e.start||'',end:e.end||'',endDate:e.endDate||'',repeat:e.repeat||'none',until:e.until||'',who:e.who||[],notes:e.src==='g'?e.rawNotes:(e.notes||''),bday:!!e.bday,byear:e.byear||'',loc:e.loc||'',att:e.att||[]}; }
+/* ---- photos on events (kept in the hidden Files tab of the Google Sheet) ---- */
+var ATTC={};
+function attData(id){ if(ATTC[id]) return Promise.resolve(ATTC[id]); return api('att.get',{id:id}).then(function(j){ ATTC[id]=j.file.data; return j.file.data; }); }
+function fillThumbs(box){ if(!box) return; Array.prototype.forEach.call(box.querySelectorAll('.attth[data-id]'),function(b){ var id=b.getAttribute('data-id'); attData(id).then(function(d){ var x=b.querySelector('.attx'); b.innerHTML='<img src="'+d+'" alt="">'; if(x) b.appendChild(x); }).catch(function(){ b.firstChild&&b.firstChild.nodeType===1&&b.firstChild.tagName==='SPAN'&&(b.firstChild.textContent='⚠️'); }); }); }
+function attFormHTML(){ var h=''; M.form.att.forEach(function(id){ h+='<span class="attth" data-id="'+id+'"><span>📎</span><button type="button" class="attx" data-act="attrm" data-id="'+id+'">✕</button></span>'; });
+  M.form.newAtt.forEach(function(a,i){ h+='<span class="attth"><img src="'+a.data+'" alt=""><button type="button" class="attx" data-act="attrmnew" data-i="'+i+'">✕</button></span>'; }); return h; }
+function refreshAttForm(){ var b=$('f_att'); if(b){ b.innerHTML=attFormHTML(); fillThumbs(b); } }
+function shrinkImage(file){ return new Promise(function(res,rej){ var rd=new FileReader(); rd.onerror=function(){ rej(new Error('Couldn’t read that picture')); };
+  rd.onload=function(){ var img=new Image(); img.onerror=function(){ rej(new Error('Couldn’t read that picture')); };
+    img.onload=function(){ var max=1600, w=img.naturalWidth, h=img.naturalHeight, k=Math.min(1,max/Math.max(w,h)), c=document.createElement('canvas'); c.width=Math.round(w*k); c.height=Math.round(h*k);
+      var x=c.getContext('2d'); x.fillStyle='#fff'; x.fillRect(0,0,c.width,c.height); x.drawImage(img,0,0,c.width,c.height); res({name:file.name||'photo',data:c.toDataURL('image/jpeg',0.82)}); };
+    img.src=rd.result; }; rd.readAsDataURL(file); }); }
+function uploadAtt(list){ list=list.slice(); var ids=[]; function next(){ if(!list.length) return Promise.resolve(ids); var a=list.shift(); toast('Uploading photo…');
+  return api('att.put',{data:a.data,name:a.name}).then(function(j){ ids.push(j.id); ATTC[j.id]=a.data; return next(); }); } return next(); }
+function mapsUrl(q){ return 'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(q); }
+function viewAtt(id){ toast('Opening photo…'); attData(id).then(function(d){ openModal('<div class="attview"><img src="'+d+'" alt=""></div><div class="actions"><span class="sp"></span><button class="btn pri" data-act="backdetail">Close</button></div>'); }).catch(function(e){ toast('⚠️ '+e.message); }); }
 function guardShare(cb){
   if(String(S.settings.pin)==='1234'){ toast('🔒 Change the parent PIN from 1234 first (above), then try again'); return; }
   M.unlockUntil=0; requirePin(cb); // always ask for the PIN again before showing the key
@@ -1849,9 +1871,9 @@ function gSaveEvent(e,gid,keepRec){
   toast('Saving to Google…');
   return api('cal.save',{id:gid||null,ev:evPayload(e),keepRec:!!keepRec}).then(function(){ return calRefresh(true); });
 }
-function gDelete(gid,msg){
+function gDelete(gid,msg,att){
   toast('Deleting…');
-  return api('cal.del',{id:gid}).then(function(){ toast(msg||'🗑️ Deleted'); return calRefresh(true); }).catch(function(e){ toast('⚠️ '+e.message); });
+  return api('cal.del',{id:gid}).then(function(){ if(att&&att.length) api('att.del',{ids:att}).catch(function(){}); toast(msg||'🗑️ Deleted'); return calRefresh(true); }).catch(function(e){ toast('⚠️ '+e.message); });
 }
 function moveLocalEvents(){
   var list=S.events.slice(), done=0, fail=0;
@@ -1924,7 +1946,7 @@ function chipHTML(e,d,showTime){
 function ecardHTML(e,d){
   return '<button class="ecard'+(e.bday?' bday':'')+'" style="border-left-color:'+evColor(e)+'" data-act="ev" data-id="'+e.id+'" data-d="'+ds(d)+'">'+
     '<div class="t">'+(e.bday?'🎂':e.allDay?'All day':fmtTime(e.start))+'</div><div><div class="ti">'+(e.bday?evTitle(e,d).slice(3):esc(e.title))+'</div>'+
-    '<div class="who">'+(e.bday?'Birthday'+(e.byear?' · born '+esc(e.byear):''):esc(evWho(e))+(e.repeat&&e.repeat!=='none'?' · 🔁 '+REPEAT[e.repeat]:e.rid?' · 🔁 Repeats':''))+'</div></div></button>';
+    '<div class="who">'+(e.bday?'Birthday'+(e.byear?' · born '+esc(e.byear):''):esc(evWho(e))+(e.repeat&&e.repeat!=='none'?' · 🔁 '+REPEAT[e.repeat]:e.rid?' · 🔁 Repeats':''))+(e.loc?' · 📍 '+esc(e.loc.split(',')[0]):'')+(e.att&&e.att.length?' · 📎':'')+'</div></div></button>';
 }
 function renderCal(){
   if(M.cview&&CU) return '<div class="cal"><div class="toolbar"><button class="btn dark" data-act="cview">📅 Back to family calendar</button><div class="calTitle">Cooper’s custody</div></div>'+
@@ -2206,7 +2228,7 @@ function googleSettingsHTML(){
 }
 function eventForm(e,dateStr,g){
   M.detail=null; var isNew=!e; e=e||{title:'',date:dateStr||ds(M.sel||today()),allDay:false,start:'09:00',end:'',repeat:'none',until:'',endDate:'',who:[],notes:''};
-  M.form={id:e.id||null,who:(e.who||[]).slice(),bday:!!e.bday,g:g||null,initRep:e.repeat||'none',initUntil:e.until||''};
+  M.form={id:e.id||null,who:(e.who||[]).slice(),bday:!!e.bday,g:g||null,initRep:e.repeat||'none',initUntil:e.until||'',att:(e.att||[]).slice(),newAtt:[],delAtt:[]};
   var h='<h2>'+(isNew?'New event':'Edit event')+'</h2>'+
     '<div class="kindrow"><button type="button" id="k_ev" class="'+(e.bday?'':'on')+'" data-act="kind" data-b="0">📅 Event</button><button type="button" id="k_bd" class="b'+(e.bday?' on':'')+'" data-act="kind" data-b="1">🎂 Birthday</button></div>'+
     '<div class="fld"><label>What’s on? (for a birthday, just the name)</label><input type="text" id="f_title" value="'+esc(e.title)+'" placeholder="'+(e.bday?'Whose birthday? e.g. Nanna':'e.g. Basketball game, Dentist, Swimming')+'"></div>'+
@@ -2219,10 +2241,12 @@ function eventForm(e,dateStr,g){
   h+='</select></div><div class="fld" id="f_untilw"'+((e.repeat||'none')==='none'?' style="display:none"':'')+'><label>Repeat until (optional)</label><input type="date" id="f_until" value="'+(e.until||'')+'"></div>'+
     '<div class="fld" id="f_enddw"'+((e.repeat||'none')!=='none'?' style="display:none"':'')+'><label>Last day (for multi-day, optional)</label><input type="date" id="f_enddate" value="'+(e.endDate||'')+'"></div></div>'+
     '<div class="fld"><label>Who’s it for? (none = everyone)</label><div class="pills" id="f_who">'+whoPills()+'</div></div>'+
-    '<div class="fld"><label>Notes</label><textarea id="f_notes" placeholder="Address, what to bring…">'+esc(e.src==='g'?e.rawNotes:e.notes)+'</textarea></div>'+
+    '<div class="fld"><label>📍 Address or place (optional)</label><input type="text" id="f_loc" value="'+esc(e.loc||'')+'" placeholder="e.g. Event Cinemas Top Ryde, or 12 Smith St, Dundas"></div>'+
+    '<div class="fld"><label>Notes</label><textarea id="f_notes" placeholder="What to bring, parking…">'+esc(e.src==='g'?e.rawNotes:e.notes)+'</textarea></div>'+
+    '<div class="fld"><label>📎 Photos (tickets, invites, screenshots)</label><div class="attrow" id="f_att"></div>'+(gOn()?'<button type="button" class="btn sm" data-act="attpick">📷 Add photo or screenshot</button><input type="file" id="f_file" accept="image/*" multiple class="hidden">':'<span class="hint">Connect Google in ⚙️ Settings to add photos.</span>')+'</div>'+
     (gOn()&&(isNew||e.src==='g')?'<p class="hint">☁️ Saves to the family Google Calendar'+(g&&g.series?' — changes every repeat of this event':'')+'</p>':'')+
     '<div class="actions">'+(isNew?'':'<button class="btn danger" data-act="delev">Delete</button>')+'<span class="sp"></span><button class="btn" data-act="close">Cancel</button><button class="btn pri" data-act="saveev">Save</button></div>';
-  openModal(h);
+  openModal(h); refreshAttForm();
 }
 function whoPills(){
   return S.members.map(function(m){ var on=M.form.who.indexOf(m.id)>=0;
@@ -2237,13 +2261,13 @@ function saveEvent(){
   if(!e){ e={id:uid(),skip:[]}; S.events.push(e); }
   e.title=t; e.date=d; e.allDay=$('f_allday').checked; e.start=e.allDay?'':($('f_start').value||'09:00'); e.end=e.allDay?'':$('f_end').value;
   e.repeat=$('f_repeat').value; e.until=e.repeat!=='none'?$('f_until').value:''; e.endDate=e.repeat==='none'?$('f_enddate').value:'';
-  e.who=M.form.who.slice(); e.notes=$('f_notes').value.trim(); e.rawNotes=e.notes;
+  e.who=M.form.who.slice(); e.notes=$('f_notes').value.trim(); e.rawNotes=e.notes; e.loc=$('f_loc').value.trim();
   e.bday=M.form.bday; if(e.bday){ e.allDay=true; e.start=''; e.end=''; e.repeat='yearly'; e.endDate=''; e.byear=$('f_byear').value||''; } else e.byear='';
   if(toGoogle){
     if(e.repeat==='custom'&&M.form.initRep!=='custom') e.repeat='none';
     var gid=M.form.g?M.form.g.gid:(old?old.gid:null), keep=!!gid&&e.repeat===M.form.initRep&&e.until===M.form.initUntil;
     var btn=document.querySelector('[data-act="saveev"]'); if(btn){ btn.disabled=true; btn.textContent='Saving…'; }
-    gSaveEvent(e,gid,keep).then(function(){ closeModal(); M.sel=pd(d); if(M.view!=='list'&&M.view!=='week') M.cur=pd(d); render(); toast('✅ Saved to Google Calendar'); })
+    var F=M.form; uploadAtt(F.newAtt).then(function(ids){ e.att=F.att.concat(ids); return gSaveEvent(e,gid,keep); }).then(function(){ if(F.delAtt.length) api('att.del',{ids:F.delAtt}).catch(function(){}); closeModal(); M.sel=pd(d); if(M.view!=='list'&&M.view!=='week') M.cur=pd(d); render(); toast('✅ Saved to Google Calendar'); })
       .catch(function(err){ if(btn){ btn.disabled=false; btn.textContent='Save'; } toast('⚠️ '+err.message); });
     return;
   }
@@ -2255,9 +2279,13 @@ function eventDetail(id,dStr){
   openModal('<div class="detail" style="border-left:8px solid '+evColor(e)+';padding-left:14px"><h2>'+evTitle(e,d)+'</h2>'+
     '<p><span class="lbl">When</span>'+fmtLong(d)+' · '+evTime(e)+(e.endDate&&e.repeat==='none'?' → '+fmtLong(pd(e.endDate)):'')+'</p>'+
     (e.repeat&&e.repeat!=='none'?'<p><span class="lbl">Repeats</span>'+REPEAT[e.repeat]+(e.until?' until '+fmtShort(pd(e.until)):'')+'</p>':e.rid?'<p><span class="lbl">Repeats</span>🔁 Yes</p>':'')+
-    '<p><span class="lbl">Who</span>'+esc(evWho(e))+'</p>'+(e.notes?'<p><span class="lbl">Notes</span>'+esc(e.notes).replace(/\n/g,'<br>')+'</p>':'')+
+    '<p><span class="lbl">Who</span>'+esc(evWho(e))+'</p>'+
+    (e.loc?'<p><span class="lbl">Where</span>'+esc(e.loc)+'<br><a class="btn sm" href="'+mapsUrl(e.loc)+'" target="_blank" rel="noopener">🗺️ Open in Maps</a> <button class="btn sm" data-act="copyloc" data-loc="'+esc(e.loc)+'">📋 Copy address</button></p>':'')+
+    (e.notes?'<p><span class="lbl">Notes</span>'+esc(e.notes).replace(/\n/g,'<br>')+'</p>':'')+
+    (e.att&&e.att.length?'<div class="attrow" id="d_att">'+e.att.map(function(a){ return '<button class="attth" data-act="attview" data-id="'+esc(a)+'"><span>📎</span></button>'; }).join('')+'</div>':'')+
     (e.src==='g'?'<p class="hint">☁️ Google Calendar</p>':gOn()?'<p class="hint">📱 Only on this device — move it to Google in ⚙️ Settings</p>':'')+'</div>'+
     '<div class="actions"><button class="btn danger" data-act="delev">Delete</button><span class="sp"></span><button class="btn" data-act="close">Close</button><button class="btn dark" data-act="editev">Edit</button></div>');
+  fillThumbs($('d_att'));
 }
 function deleteEvent(){
   var id=(M.form&&M.form.id)||(M.detail&&M.detail.id), e=findEv(id); if(!e) return;
@@ -2265,7 +2293,7 @@ function deleteEvent(){
   if(isRepeating(e)&&dStr){
     openModal('<h2>Delete “'+esc(e.title)+'”?</h2><p>This event repeats.</p><div class="actions"><button class="btn" data-act="close">Cancel</button><span class="sp"></span>'+
       '<button class="btn danger" data-act="delone">Just '+fmtShort(pd(dStr))+'</button><button class="btn danger" data-act="delall">All of them</button></div>');
-  } else if(e.src==='g'){ var gid=(M.form&&M.form.g&&M.form.g.gid)||e.rid||e.gid; confirmBox('Delete “'+esc(e.title)+'”'+(isRepeating(e)?' and all its repeats':'')+' from Google Calendar?','Delete',function(){ gDelete(gid); },true); }
+  } else if(e.src==='g'){ var gid=(M.form&&M.form.g&&M.form.g.gid)||e.rid||e.gid; confirmBox('Delete “'+esc(e.title)+'”'+(isRepeating(e)?' and all its repeats':'')+' from Google Calendar?','Delete',function(){ gDelete(gid,null,e.att); },true); }
   else confirmBox('Delete “'+esc(e.title)+'”?','Delete',function(){ S.events=S.events.filter(function(x){return x.id!==id;}); save(); render(); toast('🗑️ Deleted'); },true);
 }
 
@@ -2363,7 +2391,7 @@ var A={
   saveev:saveEvent,
   delev:function(){ if(M.form&&M.form.id&&!M.detail){ M.detail={id:M.form.id,d:null}; } deleteEvent(); },
   delone:function(){ var e=findEv(M.detail.id); if(e&&e.src==='g'){ closeModal(); gDelete(e.gid,'🗑️ Removed that day'); return; } if(e){ e.skip=e.skip||[]; e.skip.push(M.detail.d); save(); } closeModal(); render(); toast('🗑️ Removed that day'); },
-  delall:function(){ var id=M.detail.id, ge=findEv(id); if(ge&&ge.src==='g'){ closeModal(); gDelete(ge.rid||ge.gid); return; } S.events=S.events.filter(function(x){return x.id!==id;}); save(); closeModal(); render(); toast('🗑️ Deleted'); },
+  delall:function(){ var id=M.detail.id, ge=findEv(id); if(ge&&ge.src==='g'){ closeModal(); gDelete(ge.rid||ge.gid,null,ge.att); return; } S.events=S.events.filter(function(x){return x.id!==id;}); save(); closeModal(); render(); toast('🗑️ Deleted'); },
   kind:function(el){ var b=el.getAttribute('data-b')==='1'; M.form.bday=b; $('k_ev').className=b?'':'on'; $('k_bd').className='b'+(b?' on':'');
     $('f_byearw').style.display=b?'':'none';
     $('f_title').placeholder=b?'Whose birthday? e.g. Nanna':'e.g. Basketball game, Dentist, Swimming';
@@ -2396,6 +2424,13 @@ var A={
       '<div style="padding:12px;background:#fff;border-radius:14px" id="gqrbox">'+svg+'</div>'+
       '<p class="hint"><b>iPhone with Family Hub on the home screen?</b> The home-screen app is separate from Safari, so don’t tap the link — press and hold the yellow link in the Camera, choose <b>Copy Link</b>, then open Family Hub from the home screen → ⚙️ → Settings → paste it into “Web app link” → Connect.<br>Android: tap the link, then open Family Hub from the home screen — it’ll already be connected. Keep this code private.</p>'+
       '<div class="actions"><span class="sp"></span><button class="btn pri" data-act="close">Done</button></div>'); }); },
+  attpick:function(){ var f=$('f_file'); if(f) f.click(); },
+  attrm:function(el){ var id=el.getAttribute('data-id'); M.form.att=M.form.att.filter(function(x){return x!==id;}); M.form.delAtt.push(id); refreshAttForm(); },
+  attrmnew:function(el){ M.form.newAtt.splice(+el.getAttribute('data-i'),1); refreshAttForm(); },
+  attview:function(el){ viewAtt(el.getAttribute('data-id')); },
+  backdetail:function(){ var dd=M.detail; if(dd&&findEv(dd.id)) eventDetail(dd.id,dd.d); else closeModal(); },
+  copyloc:function(el){ var t=el.getAttribute('data-loc');
+    try{ navigator.clipboard.writeText(t).then(function(){ toast('📋 Address copied'); },function(){ toast(t); }); }catch(e){ toast(t); } },
   glink:function(){ guardShare(function(){ var l=gConnectLink();
     function shown(){ openModal('<h2>Link for another device</h2><div class="gbox"><code>'+esc(l)+'</code></div><div class="actions"><span class="sp"></span><button class="btn pri" data-act="close">Done</button></div>'); }
     try{ navigator.clipboard.writeText(l).then(function(){ toast('📋 Link copied'); },shown); }catch(e){ shown(); } }); },
@@ -2475,6 +2510,8 @@ document.addEventListener('click',function(ev){
 });
 document.addEventListener('change',function(ev){
   var id=ev.target.id;
+  if(id==='f_file'){ var fs=Array.prototype.slice.call(ev.target.files||[]); ev.target.value='';
+    fs.reduce(function(p,f){ return p.then(function(){ return shrinkImage(f).then(function(a){ if(M.form&&M.form.newAtt){ M.form.newAtt.push(a); refreshAttForm(); } }); }); },Promise.resolve()).catch(function(e){ toast('⚠️ '+e.message); }); }
   if(id==='f_allday') $('f_times').style.display=ev.target.checked?'none':'';
   if(id==='f_repeat'){ var none=ev.target.value==='none'; $('f_untilw').style.display=none?'none':''; $('f_enddw').style.display=none?'':'none'; }
   if(id==='f_freq') $('f_daysw').style.display=ev.target.value==='weekly'?'none':'';
