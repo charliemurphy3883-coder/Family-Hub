@@ -24,6 +24,17 @@
 const AGREED = [
 ];
 
+/* ---------- AGREED SUMMER HOLIDAY ARRANGEMENTS (edit here) ----------
+   Replaces the court-order summer rule (Thursday 9am week-about) for the listed year only.
+   Key = the year the summer holidays START (2026 = Dec 2026 / Jan 2027).
+   start: "firstMonday" = Paul's first week starts at 9am on the first Monday of the holidays
+          (Cooper is with Mum from the end of school until then), then week about, changing 9am Mondays.
+   Special days (Christmas, birthdays etc.) still apply on top.
+*/
+const SUMMER_AGREED = {
+  2026: { start: "firstMonday", note: "Agreed Nov 2026 for Dec 2026/Jan 2027: Mum until Paul picks Cooper up from Mum's home 9am Mon 21 Dec, then week about, changing 9am Mondays at Mum's home." },
+};
+
 /* ---------- date helpers (day index = days since 1970-01-01, time = minutes) ---------- */
 const DAY = 1440;
 const pad = n => String(n).padStart(2, "0");
@@ -139,13 +150,27 @@ function buildBase() {
       else BASE.push({ s: h.s, e: c, who: "mum", hol: true }), BASE.push({ s: c, e: h.e, who: "dad", hol: true });
       note(cd, "red", `Holiday changeover: ${even ? "Mum" : "Dad"}'s half starts`);
     } else {
-      const bounds = [h.s];
-      for (let k = 1; T(h.lastDay + 7 * k, 9) < h.e; k++) bounds.push(T(h.lastDay + 7 * k, 9));
-      bounds.push(h.e);
-      for (let k = 0; k < bounds.length - 1; k++) {
-        const who = (k % 2 === 0) === even ? "dad" : "mum";
-        BASE.push({ s: bounds[k], e: bounds[k + 1], who, hol: true });
-        if (k > 0) note(Math.floor(bounds[k] / DAY), "red", `Summer week ${k + 1}: ${NAME[who]}'s week starts`);
+      const ag = SUMMER_AGREED[h.y];
+      if (ag && ag.start === "firstMonday") {
+        // Agreed: Mum until Paul's 9am pick-up on the first Monday of the holidays, then week about on Mondays
+        let fm = h.lastDay + 1; while (dow(fm) !== 1) fm++;
+        const bounds = [h.s];
+        for (let k = 0; T(fm + 7 * k, 9) < h.e; k++) bounds.push(T(fm + 7 * k, 9));
+        bounds.push(h.e);
+        for (let k = 0; k < bounds.length - 1; k++) {
+          const who = k % 2 === 1 ? "dad" : "mum";
+          BASE.push({ s: bounds[k], e: bounds[k + 1], who, hol: true });
+          if (k > 0) note(Math.floor(bounds[k] / DAY), "red", k === 1 ? "Agreed summer arrangement: Dad's first week starts" : `Summer: ${NAME[who]}'s week starts`);
+        }
+      } else {
+        const bounds = [h.s];
+        for (let k = 1; T(h.lastDay + 7 * k, 9) < h.e; k++) bounds.push(T(h.lastDay + 7 * k, 9));
+        bounds.push(h.e);
+        for (let k = 0; k < bounds.length - 1; k++) {
+          const who = (k % 2 === 0) === even ? "dad" : "mum";
+          BASE.push({ s: bounds[k], e: bounds[k + 1], who, hol: true });
+          if (k > 0) note(Math.floor(bounds[k] / DAY), "red", `Summer week ${k + 1}: ${NAME[who]}'s week starts`);
+        }
       }
     }
   });
@@ -222,6 +247,10 @@ function rebuild(userChanges) {
 }
 rebuild([]);
 
+/* Plain-English list of agreements, shown in "How the calendar works" */
+const AGREEMENT_NOTES = Object.keys(SUMMER_AGREED).map(y => `Summer ${y}/${(+y + 1) % 100}: ${SUMMER_AGREED[y].note}`)
+  .concat(AGREED.map(a => `${NAME[a.who]}: ${a.startDate} ${a.startTime} to ${a.endDate} ${a.endTime}${a.place ? " (changeover at " + a.place + ")" : ""}${a.note ? ". " + a.note : ""}`));
+
 /* For Family Hub (index.html) */
 var Custody = { rebuild, dayInfo, di, iso, fromIso, fmtTime, fmtDay, changeoverText, carer, T, DAY, NAME, holidayOf, RANGE_START, RANGE_END };
-if (typeof module !== "undefined") module.exports = Object.assign({ TERMS, HOLS, AGREED, isSchool }, Custody);
+if (typeof module !== "undefined") module.exports = Object.assign({ TERMS, HOLS, AGREED, SUMMER_AGREED, AGREEMENT_NOTES, isSchool }, Custody);
