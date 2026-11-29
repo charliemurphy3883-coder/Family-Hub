@@ -442,7 +442,8 @@ textarea{min-height:56px;resize:vertical}
     tb.replaceChildren(el("thead", {}, el("tr", {}, ["Year", "Term", "Students start", "Last day", "Holidays end (5pm)"].map(t => el("th", { text: t })))),
       el("tbody", {}, TERMS.map((t, j) => el("tr", {}, el("td", { text: t.y }), el("td", { text: t.n }), el("td", { text: fmtDay(t.S) + (t.prov ? " *" : "") }), el("td", { text: fmtDay(t.L) + (t.prov ? " *" : "") }), el("td", { text: fmtDayY(HOLS[j].endDay) + (HOLS[j].prov ? " *" : "") })))));
     const al = $("#agreedList");
-    al.replaceChildren(...(AGREED.length ? AGREED.map(a => el("li", { text: `${NAME[a.who]}: ${a.startDate} ${a.startTime} to ${a.endDate} ${a.endTime}${a.place ? " (changeover at " + a.place + ")" : ""}${a.note ? ". " + a.note : ""}` })) : [el("li", { text: "None yet. Ask Claude to add one to custody.js." })]));
+    const notes = typeof AGREEMENT_NOTES !== "undefined" ? AGREEMENT_NOTES : AGREED.map(a => `${NAME[a.who]}: ${a.startDate} ${a.startTime} to ${a.endDate} ${a.endTime}${a.note ? ". " + a.note : ""}`);
+    al.replaceChildren(...(notes.length ? notes.map(t => el("li", { text: t })) : [el("li", { text: "None yet. Ask Claude to add one to custody/custody.js." })]));
   }
 
   function render() {
