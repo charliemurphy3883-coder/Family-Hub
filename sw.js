@@ -1,7 +1,7 @@
 /* Family Hub service worker: lets Chrome install the app and keeps it working offline.
    Network first (so updates on GitHub show up), falling back to the saved copy. */
-var CACHE = 'family-hub-v1';
-var FILES = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './icon-maskable-512.png'];
+var CACHE = 'family-hub-v3';
+var FILES = ['./', './index.html', './custody/custody.js', './custody.html', './manifest.json', './icon-192.png', './icon-512.png', './icon-maskable-512.png'];
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(FILES); }).then(function () { return self.skipWaiting(); }));
 });
